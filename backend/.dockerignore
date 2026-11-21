@@ -1,0 +1,31 @@
+# Never bake secrets into the image
+.env
+.env.*
+!.env.example
+
+# Virtual environments and local caches
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Tests (not needed at runtime)
+tests/
+
+# Build artefacts
+build/
+dist/
+
+# Git metadata
+.git/
+.gitignore
+
+# Editor / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db

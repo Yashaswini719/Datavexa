@@ -1,0 +1,110 @@
+# ── Text-to-SQL — Docker Compose (local development) ─────────────────────
+# Services: postgres, init (one-shot), backend, frontend.
+# PostgreSQL is NOT exposed to the host. Backend is published to 127.0.0.1
+# only so the browser on the host can reach it.
+# All secrets come from a .env file (never baked into images).
+# ──────────────────────────────────────────────────────────────────────────
+
+services:
+
+  # ── PostgreSQL 16 ─────────────────────────────────────────────────────
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER:     ${DB_ADMIN_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD}
+      POSTGRES_DB:       postgres          # default maintenance DB; ecom created by init
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - internal
+    # Not published to the host — accessed only by backend/init via service name.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_ADMIN_USER:-postgres} -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  # ── Database initialisation (one-shot, runs before backend) ───────────
+  init:
+    build:
+      context: ./backend
+    command: python scripts/init_db.py
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_HOST:            postgres
+      DB_PORT:            5432
+      DB_NAME:            ${DB_NAME:-ecom}
+      DB_ADMIN_USER:      ${DB_ADMIN_USER:-postgres}
+      DB_ADMIN_PASSWORD:  ${DB_ADMIN_PASSWORD}
+      DB_OWNER_PASSWORD:  ${DB_OWNER_PASSWORD}
+      DB_INTROSPECT_PASSWORD: ${DB_INTROSPECT_PASSWORD}
+      DB_READER_PASSWORD: ${DB_READER_PASSWORD}
+    networks:
+      - internal
+    restart: "no"
+
+  # ── FastAPI backend ────────────────────────────────────────────────────
+  backend:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      init:
+        condition: service_completed_successfully
+    environment:
+      # Runtime roles ONLY — no owner/admin credentials
+      DB_HOST:                 postgres
+      DB_PORT:                 5432
+      DB_NAME:                 ${DB_NAME:-ecom}
+      DB_INTROSPECT_USER:      ${DB_INTROSPECT_USER:-app_introspect}
+      DB_INTROSPECT_PASSWORD:  ${DB_INTROSPECT_PASSWORD}
+      DB_READER_USER:          ${DB_READER_USER:-app_reader}
+      DB_READER_PASSWORD:      ${DB_READER_PASSWORD}
+      LLM_PROVIDER:            ${LLM_PROVIDER:-mock}
+      LLM_API_KEY:             ${LLM_API_KEY:-}
+      LLM_MODEL:               ${LLM_MODEL:-}
+      LLM_BASE_URL:            ${LLM_BASE_URL:-}
+      CORS_ALLOW_ORIGINS:      ${CORS_ALLOW_ORIGINS:-http://localhost:3000}
+    ports:
+      # Published to 127.0.0.1 only — browser-reachable at http://localhost:8000
+      # but not exposed to the LAN.
+      - "127.0.0.1:8000:8000"
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:8000/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # ── Next.js frontend ──────────────────────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        # Browser-facing backend URL (host loopback, not internal service name).
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    networks:
+      - internal
+
+volumes:
+  pgdata:
+    driver: local
+
+networks:
+  internal:
+    driver: bridge
