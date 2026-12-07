@@ -1,4 +1,4 @@
-# Text-to-SQL — Phase 1
+# Text-to-SQL 
 
 An AI-powered web application that answers natural-language questions about a PostgreSQL e-commerce database. The system generates PostgreSQL SQL via an LLM, validates it with a real AST parser, executes it against a read-only database role, and returns a grounded natural-language answer.
 
@@ -142,14 +142,7 @@ Success response:
 - **Vitest dev-dependency vulnerabilities**: three moderate-to-critical CVEs exist in `vitest@3.x` (dev-only). They are **not present** in the production Docker image. Upgrading vitest to v5 is a breaking change deferred to a future task.
 - Passwords in `.env` are development-only placeholders. Use strong, unique secrets and a secrets manager in production.
 
-## Phase 1 Boundaries
 
-The following features are **out of scope** for Phase 1 and not implemented:
-
-- Phase 2: Charts and data visualization
-- Phase 3: Embeddings, vector DB, dynamic few-shot retrieval
-- Phase 4: Ambiguity resolution / clarification dialogue
-- Phase 5: Agentic SQL error correction / retry loops
 
 ## Troubleshooting
 
